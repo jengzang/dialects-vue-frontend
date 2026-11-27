@@ -83,7 +83,19 @@
       ]"
       :style="swipeEdgeGlowStyle"
       aria-hidden="true"
-    />
+    >
+      <template v-if="swipeTargetTab">
+        <span
+          v-if="swipeState.direction === -1"
+          class="tab-swipe-edge-glow__arrow"
+        >‹</span>
+        <span class="tab-swipe-edge-glow__label">{{ swipeTargetTab.label }}</span>
+        <span
+          v-if="swipeState.direction === 1"
+          class="tab-swipe-edge-glow__arrow"
+        >›</span>
+      </template>
+    </div>
   </div>
 </template>
 
@@ -286,17 +298,24 @@ const showSwipeEdgeGlow = computed(() => {
   return !props.navigationOnly && swipeState.value.dragging && swipeState.value.progress > 0.05
 })
 
+const swipeTargetTab = computed(() => {
+  if (!swipeState.value.dragging || swipeState.value.direction === 0) return null
+  return findAdjacentEnabledTab(swipeState.value.direction)
+})
+
 const swipeEdgeGlowStyle = computed(() => {
-  const { progress, ready, atBoundary } = swipeState.value
+  const { direction, progress, ready, atBoundary } = swipeState.value
   const opacity = atBoundary
-    ? Number((0.18 + progress * 0.2).toFixed(2))
-    : Number((0.28 + progress * 0.52 + (ready ? 0.16 : 0)).toFixed(2))
-  const scaleX = Number((0.72 + progress * 0.36 + (ready ? 0.14 : 0)).toFixed(3))
-  const scaleY = Number((0.86 + progress * 0.14 + (ready ? 0.06 : 0)).toFixed(3))
+    ? Number((0.45 + progress * 0.35).toFixed(2))
+    : ready
+      ? 1
+      : Number((0.62 + progress * 0.34).toFixed(2))
+  const scale = Number((0.92 + progress * 0.08 + (ready ? 0.05 : 0)).toFixed(3))
+  const shiftPx = Number(((1 - progress) * 14 * (direction === 1 ? 1 : -1)).toFixed(2))
   return {
     '--swipe-glow-opacity': opacity,
-    '--swipe-glow-scale-x': scaleX,
-    '--swipe-glow-scale-y': scaleY,
+    '--swipe-glow-scale': scale,
+    '--swipe-glow-shift': `${shiftPx}px`,
   }
 })
 
@@ -420,68 +439,88 @@ watch(currentTab, () => {
 .tab-swipe-edge-glow {
   position: fixed;
   top: 50%;
-  z-index: 950;
-  width: 44px;
-  height: min(36dvh, 240px);
+  z-index: 1050;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(48dvw, 180px);
+  min-height: 44px;
+  color: var(--text-primary);
+  font-size: var(--font-size-14);
+  font-weight: 700;
+  white-space: nowrap;
   pointer-events: none;
   opacity: var(--swipe-glow-opacity, 0);
-  transition: opacity 0.12s ease, transform 0.14s cubic-bezier(0.22, 1.12, 0.36, 1);
+  background: linear-gradient(
+    145deg,
+    var(--surface-glass-floating-strong, var(--glass-80)),
+    var(--glass-60)
+  );
+  border: 1.5px solid var(--glass-highlight, var(--glass-80));
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, var(--glass-90)),
+    0 10px 28px rgba(var(--color-shadow-rgb), 0.22),
+    0 2px 8px rgba(var(--color-shadow-rgb), 0.12);
+  @include glass-blur(18px, 180%);
+  transition:
+    opacity 0.12s ease,
+    transform 0.14s cubic-bezier(0.22, 1.12, 0.36, 1),
+    background 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    color 0.16s ease;
   will-change: transform, opacity;
+
+  &__arrow {
+    flex-shrink: 0;
+    font-size: var(--font-size-18);
+    line-height: 1;
+    opacity: 0.85;
+  }
+
+  &__label {
+    @include text-truncate;
+    min-width: 0;
+  }
 
   &--right {
     right: 0;
-    transform-origin: right center;
-    transform: translateY(-50%) scaleX(var(--swipe-glow-scale-x, 1)) scaleY(var(--swipe-glow-scale-y, 1));
+    padding: 10px 12px 10px 16px;
+    border-right: 0;
     border-radius: 999px 0 0 999px;
-    background:
-      radial-gradient(
-        ellipse 100% 52% at 100% 50%,
-        rgba(var(--color-primary-rgb), 0.26) 0%,
-        var(--glass-highlight, var(--glass-50)) 36%,
-        transparent 76%
-      );
-    box-shadow: inset 1.5px 0 0 var(--glass-highlight, var(--glass-60));
+    transform-origin: right center;
+    transform: translate3d(var(--swipe-glow-shift, 0px), -50%, 0) scale(var(--swipe-glow-scale, 1));
   }
 
   &--left {
     left: 0;
-    transform-origin: left center;
-    transform: translateY(-50%) scaleX(var(--swipe-glow-scale-x, 1)) scaleY(var(--swipe-glow-scale-y, 1));
+    padding: 10px 16px 10px 12px;
+    border-left: 0;
     border-radius: 0 999px 999px 0;
-    background:
-      radial-gradient(
-        ellipse 100% 52% at 0% 50%,
-        rgba(var(--color-primary-rgb), 0.26) 0%,
-        var(--glass-highlight, var(--glass-50)) 36%,
-        transparent 76%
-      );
-    box-shadow: inset -1.5px 0 0 var(--glass-highlight, var(--glass-60));
+    transform-origin: left center;
+    transform: translate3d(var(--swipe-glow-shift, 0px), -50%, 0) scale(var(--swipe-glow-scale, 1));
   }
 
   &--ready {
-    &.tab-swipe-edge-glow--right {
-      background:
-        radial-gradient(
-          ellipse 100% 54% at 100% 50%,
-          rgba(var(--color-primary-rgb), 0.42) 0%,
-          var(--glass-highlight, var(--glass-80)) 42%,
-          transparent 80%
-        );
-    }
-
-    &.tab-swipe-edge-glow--left {
-      background:
-        radial-gradient(
-          ellipse 100% 54% at 0% 50%,
-          rgba(var(--color-primary-rgb), 0.42) 0%,
-          var(--glass-highlight, var(--glass-80)) 42%,
-          transparent 80%
-        );
-    }
+    color: var(--color-primary-hover);
+    background: linear-gradient(
+      145deg,
+      rgba(var(--color-primary-rgb), 0.22),
+      var(--surface-glass-floating-strong, var(--glass-80))
+    );
+    border-color: rgba(var(--color-primary-rgb), 0.55);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight, var(--glass-90)),
+      0 12px 30px rgba(var(--color-primary-rgb), 0.28),
+      0 3px 10px rgba(var(--color-shadow-rgb), 0.14);
   }
 
   &--boundary {
-    filter: saturate(0.45);
+    width: 14px;
+    min-height: 76px;
+    padding: 0;
+    opacity: var(--swipe-glow-opacity, 0.5);
+    filter: saturate(0.5);
   }
 }
 

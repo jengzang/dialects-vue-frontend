@@ -159,6 +159,7 @@ describe('TabSwitcher native swipe navigation', () => {
     expect(panel.style.transform).toContain('translate3d(-')
     let glow = host.querySelector('.tab-swipe-edge-glow--right')
     expect(glow).not.toBeNull()
+    expect(glow.textContent).toContain('查音位')
     expect(glow.classList.contains('tab-swipe-edge-glow--ready')).toBe(false)
 
     dispatchTouch(body, 'touchmove', 180, 204)
