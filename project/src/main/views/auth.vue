@@ -454,8 +454,8 @@ const handleDeleteAccountConfirm = async ({ password }) => {
 
   try {
     await manualReport()
-    stopOnlineTimeTracker({ clearPending: true })
     await deactivateAccount(password)
+    stopOnlineTimeTracker({ clearPending: true })
     clearToken()
     user.value = null
     showDeleteAccountPopup.value = false
