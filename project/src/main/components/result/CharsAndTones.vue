@@ -169,7 +169,7 @@ const props = defineProps({
   },
   selectedToneType: {
     type: String,
-    default: '默認'
+    default: '調值'
   },
   showCharNav: {
   type: Boolean,
@@ -302,104 +302,61 @@ const shouldShowNote = (notesArray, index) => {
   const note = notesArray[index];
   return note !== "_" && note.trim() !== "";
 };
-// ================= 1. 構建高效查詢表 (Tone Map) =================
-// 結構: { '廣州': { '1': { val: '55', cat: '陰平' }, '7a': { val: '5', cat: '上陰入' } } }
+// 按地點和調值索引目前顯示模式的候選。
 const toneMap = computed(() => {
-  const map = {};
+  const map = new Map();
+  const showCategory = props.selectedToneType === '調類';
 
-  if (!props.tone_for_chars || props.tone_for_chars.length === 0) return map;
+  for (const cityData of props.tone_for_chars || []) {
+    const location = cityData['簡稱'];
+    const cityMap = map.get(location) ?? new Map();
+    map.set(location, cityMap);
 
-  props.tone_for_chars.forEach(cityData => {
-    const cityMap = {};
-    const rawData = cityData['總數據'] || [];
+    for (const entry of cityData['總數據'] || []) {
+      if (!entry) continue;
 
-    rawData.forEach(entry => {
-      if (!entry) return;
+      for (const part of entry.split(/[，,]/)) {
+        const match = part.trim().match(/^\[([0-9a-zA-Z]+)\]`?(\d+(?:[/-]\d+)*)(.*)$/);
+        if (!match) continue;
 
-      // 處理可能包含逗號的情況，如 "[7a]5上陰入,[7b]3下陰入"
-      const parts = entry.split(',');
+        const [, number, value, category] = match;
+        const candidate = showCategory ? category.trim() : number;
+        if (!candidate) continue;
 
-      parts.forEach(part => {
-        part = part.trim();
-        if (!part) return;
-
-        // 正則解析: 匹配 [id]數字漢字
-        // Group 1: ID (如 1, 7a)
-        // Group 2: 數字 (調值, 如 55, 5)
-        // Group 3: 剩餘部分 (調類, 如 陰平, 上陰入)
-        const match = part.match(/^\[([0-9a-zA-Z]+)\](`?[\d/-]+)(.*)$/);
-
-        if (match) {
-          const id = match[1];
-          const val = match[2];
-          const cat = match[3];
-
-          cityMap[id] = { val, cat };
-        }
-      });
-    });
-
-    map[cityData['簡稱']] = cityMap;
-  });
+        const candidates = cityMap.get(value) ?? new Set();
+        candidates.add(candidate);
+        cityMap.set(value, candidates);
+      }
+    }
+  }
 
   return map;
 });
 
-// ================= 2. 顯示轉換邏輯 =================
+const shouldConvertTone = computed(() => ['調類', '調號'].includes(props.selectedToneType));
+
+const getSyllableTone = (syllable, location) => {
+  const match = syllable.match(/^(.*?)(\d+(?:[/-]\d+)*)((?:\s|[*?＊？]|\([^()]*\)|（[^（）]*）|\[[^\]]*\])*)$/);
+  if (!match) return;
+
+  const [, base, value, marker] = match;
+  const candidates = toneMap.value.get(location)?.get(value);
+  if (candidates) return { base, marker, candidates };
+};
 
 const getDisplaySyllable = (syllable, location) => {
-  // 如果是默認模式，或者數據有問題，直接返回原始音節
-  if (props.selectedToneType === '默認' || !syllable) return syllable;
+  if (!shouldConvertTone.value || !syllable) return syllable;
 
-  // ✨ 修復核心：
-  // 舊正則: /^(.*?)([0-9a-zA-Z]+)$/  <-- 這會把拼音字母也吃掉
-  // 新正則說明:
-  // 1. ^(.*?)        -> 非貪婪匹配開頭的拼音部分
-  // 2. (\d+[a-zA-Z]*) -> 強制以數字(\d+)開頭，後面可以跟字母(處理 7a, 9b)
-  // 3. |([A-Z])$     -> 或者(|)匹配單個大寫字母結尾 (處理你提到的 A/B 結尾情況)
+  const tone = getSyllableTone(syllable, location);
+  if (!tone) return syllable;
 
-  const match = syllable.match(/^(.*?)(\d+[a-zA-Z]*|[A-Z])$/);
-
-  if (!match) return syllable;
-
-  const base = match[1];            // 拼音部分 (如 hou)
-  // match[2] 是數字開頭的後綴 (如 3, 7a)
-  // match[3] 是大寫字母后綴 (如 A) - 如果命中的話
-  const suffix = match[2] || match[3];
-
-  // 2. 查找映射數據
-  // 這裡加個 ?. 避免 location 不存在時報錯
-  const cityTones = toneMap.value?.[location];
-  if (!cityTones || !cityTones[suffix]) return syllable;
-  const toneInfo = cityTones[suffix];
-
-  // 3. 根據模式返回
-  if (props.selectedToneType === '調值') {
-    return base + toneInfo.val;
-  }
-  if (props.selectedToneType === '調類') {
-    return base + toneInfo.cat;
-  }
-
-  return syllable;
+  const { base, marker, candidates } = tone;
+  const separator = props.selectedToneType === '調類' ? ' ' : '';
+  return Array.from(candidates, candidate => `${base}${separator}${candidate}${marker}`).join(' / ');
 };
-// ✨ 新增：判斷轉換是否失敗
-const isConversionFailed = (syllable, location) => {
-  // 1. 如果是默認模式，不算錯誤
-  if (props.selectedToneType === '默認' || !syllable) return false;
 
-  // 2. 正則檢查（使用修復後的正則）
-  const match = syllable.match(/^(.*?)(\d+[a-zA-Z]*|[A-Z])$/);
-  if (!match) return true; // 沒匹配到後綴 -> 視為失敗
-
-  const suffix = match[2] || match[3];
-
-  // 3. Map 數據檢查
-  const cityTones = toneMap.value?.[location];
-  if (!cityTones || !cityTones[suffix]) return true; // 有後綴但沒數據 -> 視為失敗
-
-  return false; // 成功
-};
+const isConversionFailed = (syllable, location) =>
+  shouldConvertTone.value && !!syllable && !getSyllableTone(syllable, location);
 
 const getReadingTypeLabel = (type) => {
   if (type === 'wendu') return '文讀';

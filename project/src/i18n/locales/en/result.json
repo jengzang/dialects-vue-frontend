@@ -136,9 +136,9 @@
     "tab4": "Search Tones"
   },
   "toneType": {
-    "default": "Default",
     "value": "Tone Value",
-    "category": "Tone Category"
+    "category": "Tone Category",
+    "number": "Tone Number"
   },
   "charsAndTones": {
     "tooltip": {

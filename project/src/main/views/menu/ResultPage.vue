@@ -204,15 +204,13 @@ watch(
 
           if (response && response.result) {
             latestResults.value = response.result;
+            tone_for_chars.value = response.tones_result || [];
 
             mergedData = generateCharsMergedData(latestResults.value, MapData, response.custom_data || []);
             if (seq !== requestSeq) return;
 
             mapStore.mapData = MapData;
             mapStore.mergedData = mergedData;
-            if (response && response.tones_result) {
-              tone_for_chars.value = response.tones_result;
-            }
           } else {
             console.warn("Tab1 Error:", response);
           }
@@ -353,12 +351,12 @@ const goToQuery = () => {
 };
 
 // ================= ✨ Tab1 Dropdown 邏輯 (使用 SimpleSelectDropdown) =================
-const selectedTab1Type = ref('默認'); // Keep internal value as Chinese for API compatibility
+const selectedTab1Type = ref('調值');
 
 const toneTypeOptions = computed(() => [
-  { label: t('result.toneType.default'), value: '默認' },
   { label: t('result.toneType.value'), value: '調值' },
-  { label: t('result.toneType.category'), value: '調類' }
+  { label: t('result.toneType.category'), value: '調類' },
+  { label: t('result.toneType.number'), value: '調號' }
 ]);
 
 </script>

@@ -136,9 +136,9 @@
     "tab4": "查调"
   },
   "toneType": {
-    "default": "默认",
     "value": "调值",
-    "category": "调类"
+    "category": "调类",
+    "number": "调号"
   },
   "charsAndTones": {
     "tooltip": {
