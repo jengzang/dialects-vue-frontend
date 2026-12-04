@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
+import appI18n, { loadLocaleMessages } from '../src/i18n'
 import CharsAndTones from '../src/main/components/result/CharsAndTones.vue'
 
 vi.mock('@/api', () => ({ getLocationDetail: vi.fn() }))
@@ -10,10 +11,10 @@ vi.mock('@/main/components/geo/popups/LocationDetailPopup.vue', () => ({
 
 let app
 
-function mountResults(rows, toneTable, mode) {
+function mountResults(rows, toneTable, mode, i18n = createI18n({ legacy: false, locale: 'zh-Hant' })) {
   const host = document.createElement('div')
   const selectedToneType = ref(mode)
-  const data = rows.map(([location, 音节]) => ({ char: '媽', location, 音节 }))
+  const data = rows.map(([location, 音节, reading]) => ({ char: '媽', location, 音节, ...reading }))
   app = createApp({
     render: () => h(CharsAndTones, {
       mode: 'tab1',
@@ -22,12 +23,15 @@ function mountResults(rows, toneTable, mode) {
       selectedToneType: selectedToneType.value,
     }),
   })
-  app.use(createI18n({ legacy: false, locale: 'zh-Hant' }))
+  app.use(i18n)
   app.mount(host)
 
+  const syllableElements = () => Array.from(host.querySelectorAll('.pronunciation'))
   return {
+    host,
     selectedToneType,
-    syllables: () => Array.from(host.querySelectorAll('.pronunciation'), el => el.textContent.trim()),
+    syllableElements,
+    syllables: () => syllableElements().map(el => el.textContent.trim()),
     failures: () => host.querySelectorAll('.conversion-failed').length,
   }
 }
@@ -69,5 +73,46 @@ describe('character search tone display', () => {
 
     expect(result.syllables()).toEqual(['ma1(?)', 'map7a* / map8*', 'ma99'])
     expect(result.failures()).toBe(1)
+  })
+
+  it.each([
+    ['zh-Hant', ['調值', '調類', '調號'], ['文讀', '白讀']],
+    ['zh-CN', ['调值', '调类', '调号'], ['文读', '白读']],
+    ['en', ['Tone Value', 'Tone Category', 'Tone Number'], ['Literary', 'Colloquial']],
+  ])('localizes the tone options and reading tooltips in %s', async (locale, options, labels) => {
+    await loadLocaleMessages(locale)
+    const i18n = createI18n({
+      legacy: false,
+      locale,
+      messages: { [locale]: appI18n.global.getLocaleMessage(locale) },
+    })
+    expect(['value', 'category', 'number'].map(key => i18n.global.t(`result.toneType.${key}`))).toEqual(options)
+
+    // search_chars returns these two readings for 讀 in 福州.
+    const result = mountResults([
+      ['福州', ['tʰuʔ4', 'tʰøyʔ4'], { char: '讀', type: ['文讀', '白讀'], notes: ['_', '_'] }],
+    ], [{ 簡稱: '福州', 總數據: ['[8]4陽入'] }], '調值', i18n)
+    expect(result.host.querySelector('.char').textContent.trim()).toBe('讀')
+
+    for (const [mode, expected] of [
+      ['調值', ['tʰuʔ4', 'tʰøyʔ4']],
+      ['調類', ['tʰuʔ 陽入', 'tʰøyʔ 陽入']],
+      ['調號', ['tʰuʔ8', 'tʰøyʔ8']],
+    ]) {
+      result.selectedToneType.value = mode
+      await nextTick()
+      expect(result.syllables()).toEqual(expected)
+
+      const [literary, colloquial] = result.syllableElements()
+      expect(literary.classList.contains('pronunciation--wendu')).toBe(true)
+      expect(colloquial.classList.contains('pronunciation--baidu')).toBe(true)
+
+      for (const [syllable, label] of [[literary, labels[0]], [colloquial, labels[1]]]) {
+        syllable.dispatchEvent(new MouseEvent('mouseenter'))
+        await nextTick()
+        expect(document.body.querySelector('.global-tooltip-popup')?.textContent.trim()).toBe(label)
+        syllable.dispatchEvent(new MouseEvent('mouseleave'))
+      }
+    }
   })
 })

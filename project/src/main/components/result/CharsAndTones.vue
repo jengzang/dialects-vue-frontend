@@ -359,8 +359,8 @@ const isConversionFailed = (syllable, location) =>
   shouldConvertTone.value && !!syllable && !getSyllableTone(syllable, location);
 
 const getReadingTypeLabel = (type) => {
-  if (type === 'wendu') return '文讀';
-  if (type === 'baidu') return '白讀';
+  if (type === 'wendu') return t('result.resultList.readingLegend.items.wendu');
+  if (type === 'baidu') return t('result.resultList.readingLegend.items.baidu');
   return '';
 };
 
